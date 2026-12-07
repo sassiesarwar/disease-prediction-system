@@ -1,5 +1,5 @@
 from flask import Flask, render_template, request
-from werkzeug.security import generate_password_hash
+from werkzeug.security import generate_password_hash, check_password_hash
 import oracledb
 
 app = Flask(__name__)
@@ -40,6 +40,28 @@ def register():
         except oracledb.IntegrityError:
             message = "This email is already registered"
     return render_template("register.html", message=message)
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    message = ""
+    if request.method == "POST":
+        email = request.form["email"]
+        password = request.form["password"]
+        connection = get_connection()
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT full_name, password_hash FROM patients WHERE email = :1",
+            [email],
+        )
+        row = cursor.fetchone()
+        cursor.close()
+        connection.close()
+        if row and check_password_hash(row[1], password):
+            message = "Welcome, " + row[0]
+        else:
+            message = "Wrong email or password"
+    return render_template("login.html", message=message)
 
 
 if __name__ == "__main__":
