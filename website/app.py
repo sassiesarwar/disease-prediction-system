@@ -1,4 +1,5 @@
 import os
+from datetime import date, datetime
 from functools import wraps
 
 import joblib
@@ -125,7 +126,7 @@ def symptom_checker():
                 disease_name = str(model.classes_[index])
                 confidence = round(float(probabilities[index]) * 100, 2)
                 cursor.execute(
-                    """SELECT d.disease_id, d.description, s.spec_name
+                    """SELECT d.disease_id, d.description, s.spec_name, s.spec_id
                        FROM diseases d
                        LEFT JOIN specializations s ON s.spec_id = d.spec_id
                        WHERE d.disease_name = :1""",
@@ -139,6 +140,7 @@ def symptom_checker():
                     "confidence": confidence,
                     "description": info[1],
                     "specialist": info[2],
+                    "spec_id": info[3],
                 })
                 if position == 0:
                     cursor.execute(
@@ -154,6 +156,129 @@ def symptom_checker():
         selected=selected,
         results=results,
     )
+
+
+@app.route("/doctors")
+@login_required
+def doctors():
+    spec_id = request.args.get("spec", "")
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("SELECT spec_id, spec_name FROM specializations ORDER BY spec_name")
+    specializations = cursor.fetchall()
+
+    query = """SELECT d.doctor_id, d.full_name, s.spec_name, d.available_days, d.fee
+               FROM doctors d
+               JOIN specializations s ON s.spec_id = d.spec_id"""
+    params = []
+    if spec_id.isdigit():
+        query += " WHERE d.spec_id = :1"
+        params.append(int(spec_id))
+    query += " ORDER BY d.full_name"
+    cursor.execute(query, params)
+    doctor_list = cursor.fetchall()
+    cursor.close()
+    connection.close()
+    return render_template(
+        "doctors.html",
+        doctors=doctor_list,
+        specializations=specializations,
+        selected_spec=spec_id,
+    )
+
+
+@app.route("/book/<int:doctor_id>", methods=["GET", "POST"])
+@login_required
+def book(doctor_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """SELECT d.doctor_id, d.full_name, s.spec_name, d.available_days, d.fee
+           FROM doctors d
+           JOIN specializations s ON s.spec_id = d.spec_id
+           WHERE d.doctor_id = :1""",
+        [doctor_id],
+    )
+    doctor = cursor.fetchone()
+    if doctor is None:
+        cursor.close()
+        connection.close()
+        flash("Doctor not found", "danger")
+        return redirect(url_for("doctors"))
+
+    if request.method == "POST":
+        try:
+            appointment_date = datetime.strptime(request.form["appointment_date"], "%Y-%m-%d")
+        except ValueError:
+            flash("Please choose a valid date", "danger")
+        else:
+            if appointment_date.date() < date.today():
+                flash("You cannot book a date in the past", "danger")
+            else:
+                cursor.execute(
+                    """SELECT COUNT(*) FROM appointments
+                       WHERE patient_id = :1 AND doctor_id = :2 AND appointment_date = :3
+                       AND status IN ('PENDING', 'APPROVED')""",
+                    [session["patient_id"], doctor_id, appointment_date],
+                )
+                if cursor.fetchone()[0] > 0:
+                    flash("You already have an appointment with this doctor on that date", "warning")
+                else:
+                    cursor.execute(
+                        "INSERT INTO appointments (patient_id, doctor_id, appointment_date) VALUES (:1, :2, :3)",
+                        [session["patient_id"], doctor_id, appointment_date],
+                    )
+                    connection.commit()
+                    cursor.close()
+                    connection.close()
+                    flash("Appointment booked. Waiting for approval.", "success")
+                    return redirect(url_for("appointments"))
+
+    cursor.close()
+    connection.close()
+    return render_template("book.html", doctor=doctor, today=date.today().isoformat())
+
+
+@app.route("/appointments")
+@login_required
+def appointments():
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """SELECT a.appointment_id, d.full_name, s.spec_name, a.appointment_date, a.status
+           FROM appointments a
+           JOIN doctors d ON d.doctor_id = a.doctor_id
+           JOIN specializations s ON s.spec_id = d.spec_id
+           WHERE a.patient_id = :1
+           ORDER BY a.appointment_date DESC, a.appointment_id DESC""",
+        [session["patient_id"]],
+    )
+    rows = cursor.fetchall()
+    cursor.close()
+    connection.close()
+    appointment_list = [
+        {"id": r[0], "doctor": r[1], "specialization": r[2], "date": r[3], "status": r[4]}
+        for r in rows
+    ]
+    return render_template("appointments.html", appointments=appointment_list)
+
+
+@app.route("/appointments/cancel/<int:appointment_id>", methods=["POST"])
+@login_required
+def cancel_appointment(appointment_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """UPDATE appointments SET status = 'CANCELLED'
+           WHERE appointment_id = :1 AND patient_id = :2
+           AND status IN ('PENDING', 'APPROVED')""",
+        [appointment_id, session["patient_id"]],
+    )
+    connection.commit()
+    cursor.close()
+    connection.close()
+    flash("Appointment cancelled", "info")
+    return redirect(url_for("appointments"))
 
 
 if __name__ == "__main__":

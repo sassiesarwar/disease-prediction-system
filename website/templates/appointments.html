@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}My Appointments{% endblock %}
+{% block content %}
+<h2 class="mb-3">My Appointments</h2>
+{% set colors = {'PENDING': 'warning', 'APPROVED': 'success', 'REJECTED': 'danger', 'CANCELLED': 'secondary'} %}
+
+{% if appointments %}
+<div class="table-responsive">
+    <table class="table table-bordered bg-white align-middle">
+        <thead class="table-primary">
+            <tr>
+                <th>Doctor</th>
+                <th>Specialization</th>
+                <th>Date</th>
+                <th>Status</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for a in appointments %}
+            <tr>
+                <td>{{ a.doctor }}</td>
+                <td>{{ a.specialization }}</td>
+                <td>{{ a.date.strftime('%d %b %Y') }}</td>
+                <td><span class="badge bg-{{ colors[a.status] }}">{{ a.status }}</span></td>
+                <td>
+                    {% if a.status in ['PENDING', 'APPROVED'] %}
+                    <form method="POST" action="{{ url_for('cancel_appointment', appointment_id=a.id) }}">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="alert alert-info">You have no appointments yet.</div>
+{% endif %}
+<a href="{{ url_for('doctors') }}" class="btn btn-primary">Book a new appointment</a>
+{% endblock %}

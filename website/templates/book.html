@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Book Appointment{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h3 class="mb-3">Book Appointment</h3>
+                <p class="mb-1"><strong>Doctor:</strong> {{ doctor[1] }}</p>
+                <p class="mb-1"><strong>Specialization:</strong> {{ doctor[2] }}</p>
+                <p class="mb-1"><strong>Available days:</strong> {{ doctor[3] }}</p>
+                <p class="mb-3"><strong>Fee:</strong> {{ doctor[4] if doctor[4] is not none else '-' }}</p>
+                <form method="POST" action="{{ url_for('book', doctor_id=doctor[0]) }}">
+                    <div class="mb-3">
+                        <label class="form-label">Appointment date</label>
+                        <input type="date" name="appointment_date" class="form-control" min="{{ today }}" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Confirm Booking</button>
+                </form>
+                <a href="{{ url_for('doctors') }}" class="d-block mt-3">Back to doctors</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -38,6 +38,9 @@
         </div>
         <p class="mb-1">{{ r.description }}</p>
         <p class="mb-0"><strong>Recommended specialist:</strong> {{ r.specialist }}</p>
+        {% if r.spec_id %}
+<a href="{{ url_for('doctors', spec=r.spec_id) }}" class="btn btn-sm btn-outline-primary mt-2">Find {{ r.specialist }}</a>
+{% endif %}
     </div>
 </div>
 {% endfor %}
