@@ -1,7 +1,9 @@
 import os
 from functools import wraps
 
+import joblib
 import oracledb
+import pandas as pd
 from dotenv import load_dotenv
 from flask import Flask, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -10,6 +12,10 @@ load_dotenv()
 
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY")
+
+MODEL_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "model")
+model = joblib.load(os.path.join(MODEL_FOLDER, "disease_model.pkl"))
+symptom_columns = joblib.load(os.path.join(MODEL_FOLDER, "symptom_columns.pkl"))
 
 
 def get_connection():
@@ -96,6 +102,58 @@ def logout():
 @login_required
 def dashboard():
     return render_template("dashboard.html")
+
+
+@app.route("/symptom-checker", methods=["GET", "POST"])
+@login_required
+def symptom_checker():
+    results = []
+    selected = []
+    if request.method == "POST":
+        selected = request.form.getlist("symptoms")
+        if not selected:
+            flash("Please select at least one symptom", "warning")
+        else:
+            row = {column: (1 if column in selected else 0) for column in symptom_columns}
+            sample = pd.DataFrame([row])
+            probabilities = model.predict_proba(sample)[0]
+            top_indexes = probabilities.argsort()[::-1][:3]
+
+            connection = get_connection()
+            cursor = connection.cursor()
+            for position, index in enumerate(top_indexes):
+                disease_name = str(model.classes_[index])
+                confidence = round(float(probabilities[index]) * 100, 2)
+                cursor.execute(
+                    """SELECT d.disease_id, d.description, s.spec_name
+                       FROM diseases d
+                       LEFT JOIN specializations s ON s.spec_id = d.spec_id
+                       WHERE d.disease_name = :1""",
+                    [disease_name],
+                )
+                info = cursor.fetchone()
+                if info is None:
+                    continue
+                results.append({
+                    "name": disease_name,
+                    "confidence": confidence,
+                    "description": info[1],
+                    "specialist": info[2],
+                })
+                if position == 0:
+                    cursor.execute(
+                        "INSERT INTO predictions (patient_id, disease_id, confidence) VALUES (:1, :2, :3)",
+                        [session["patient_id"], info[0], confidence],
+                    )
+            connection.commit()
+            cursor.close()
+            connection.close()
+    return render_template(
+        "symptom_checker.html",
+        symptoms=symptom_columns,
+        selected=selected,
+        results=results,
+    )
 
 
 if __name__ == "__main__":
