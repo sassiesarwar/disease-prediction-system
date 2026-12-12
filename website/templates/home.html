@@ -1,11 +1,10 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Smart Disease Prediction System</title>
-</head>
-<body>
-    <h1>Smart Disease Prediction System</h1>
-    <p>Select your symptoms and get the predicted disease.</p>
-    <a href="/">Home</a>
-</body>
-</html>
+{% extends "base.html" %}
+{% block content %}
+<div class="p-5 bg-white rounded shadow-sm text-center">
+    <h1 class="display-5">Smart Disease Prediction & Appointment System</h1>
+    <p class="lead">Select your symptoms, get the most likely diseases, and book the right doctor.</p>
+    <a href="{{ url_for('register') }}" class="btn btn-primary btn-lg">Get Started</a>
+    <a href="{{ url_for('login') }}" class="btn btn-outline-primary btn-lg">Login</a>
+    <p class="text-muted mt-4 mb-0"><small>Predictions are for guidance only and do not replace a real doctor's diagnosis.</small></p>
+</div>
+{% endblock %}

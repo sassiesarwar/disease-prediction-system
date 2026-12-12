@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h2 class="mb-4">Welcome, {{ session['name'] }}</h2>
+<div class="row g-3">
+    <div class="col-md-3">
+        <div class="card text-center shadow-sm h-100"><div class="card-body">
+            <h5>Symptom Checker</h5>
+            <p class="text-muted">Get AI-based disease predictions</p>
+            <a href="#" class="btn btn-primary disabled">Coming soon</a>
+        </div></div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center shadow-sm h-100"><div class="card-body">
+            <h5>Find Doctors</h5>
+            <p class="text-muted">Browse by specialization</p>
+            <a href="#" class="btn btn-primary disabled">Coming soon</a>
+        </div></div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center shadow-sm h-100"><div class="card-body">
+            <h5>My Appointments</h5>
+            <p class="text-muted">Book, view and cancel</p>
+            <a href="#" class="btn btn-primary disabled">Coming soon</a>
+        </div></div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center shadow-sm h-100"><div class="card-body">
+            <h5>History</h5>
+            <p class="text-muted">Past predictions</p>
+            <a href="#" class="btn btn-primary disabled">Coming soon</a>
+        </div></div>
+    </div>
+</div>
+{% endblock %}
