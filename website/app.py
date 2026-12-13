@@ -280,6 +280,71 @@ def cancel_appointment(appointment_id):
     flash("Appointment cancelled", "info")
     return redirect(url_for("appointments"))
 
+@app.route("/history")
+@login_required
+def history():
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """SELECT p.predicted_at, d.disease_name, p.confidence, s.spec_name
+           FROM predictions p
+           JOIN diseases d ON d.disease_id = p.disease_id
+           LEFT JOIN specializations s ON s.spec_id = d.spec_id
+           WHERE p.patient_id = :1
+           ORDER BY p.predicted_at DESC, p.prediction_id DESC""",
+        [session["patient_id"]],
+    )
+    rows = cursor.fetchall()
+    cursor.close()
+    connection.close()
+    return render_template("history.html", predictions=rows)
+
+
+@app.route("/profile", methods=["GET", "POST"])
+@login_required
+def profile():
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    if request.method == "POST":
+        full_name = request.form["full_name"].strip()
+        phone = request.form["phone"].strip()
+        gender = request.form["gender"] or None
+        if gender not in (None, "Male", "Female", "Other"):
+            gender = None
+        dob_text = request.form["date_of_birth"]
+        date_of_birth = None
+        valid = True
+        if dob_text:
+            try:
+                date_of_birth = datetime.strptime(dob_text, "%Y-%m-%d")
+                if date_of_birth.date() > date.today():
+                    flash("Date of birth cannot be in the future", "danger")
+                    valid = False
+            except ValueError:
+                flash("Please enter a valid date of birth", "danger")
+                valid = False
+        if not full_name:
+            flash("Name cannot be empty", "danger")
+            valid = False
+        if valid:
+            cursor.execute(
+                """UPDATE patients SET full_name = :1, phone = :2, gender = :3, date_of_birth = :4
+                   WHERE patient_id = :5""",
+                [full_name, phone, gender, date_of_birth, session["patient_id"]],
+            )
+            connection.commit()
+            session["name"] = full_name
+            flash("Profile updated", "success")
+
+    cursor.execute(
+        "SELECT full_name, email, phone, gender, date_of_birth FROM patients WHERE patient_id = :1",
+        [session["patient_id"]],
+    )
+    patient = cursor.fetchone()
+    cursor.close()
+    connection.close()
+    return render_template("profile.html", patient=patient)
 
 if __name__ == "__main__":
     app.run(debug=True)
