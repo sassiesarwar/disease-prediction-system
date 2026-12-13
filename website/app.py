@@ -346,5 +346,141 @@ def profile():
     connection.close()
     return render_template("profile.html", patient=patient)
 
+def admin_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if "admin_id" not in session:
+            flash("Please login as admin first", "warning")
+            return redirect(url_for("admin_login"))
+        return view(*args, **kwargs)
+    return wrapped
+
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if request.method == "POST":
+        username = request.form["username"].strip()
+        password = request.form["password"]
+        connection = get_connection()
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT admin_id, username, password_hash FROM admins WHERE username = :1",
+            [username],
+        )
+        row = cursor.fetchone()
+        cursor.close()
+        connection.close()
+        if row and check_password_hash(row[2], password):
+            session.clear()
+            session["admin_id"] = row[0]
+            session["admin_name"] = row[1]
+            return redirect(url_for("admin_dashboard"))
+        flash("Wrong username or password", "danger")
+    return render_template("admin_login.html")
+
+
+@app.route("/admin/dashboard")
+@admin_required
+def admin_dashboard():
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """SELECT (SELECT COUNT(*) FROM patients),
+                  (SELECT COUNT(*) FROM doctors),
+                  (SELECT COUNT(*) FROM appointments),
+                  (SELECT COUNT(*) FROM appointments WHERE status = 'PENDING'),
+                  (SELECT COUNT(*) FROM predictions)
+           FROM dual"""
+    )
+    counts = cursor.fetchone()
+    cursor.execute(
+        """SELECT d.disease_name, COUNT(*)
+           FROM predictions p
+           JOIN diseases d ON d.disease_id = p.disease_id
+           GROUP BY d.disease_name
+           ORDER BY COUNT(*) DESC
+           FETCH FIRST 5 ROWS ONLY"""
+    )
+    top_diseases = cursor.fetchall()
+    cursor.close()
+    connection.close()
+    return render_template("admin_dashboard.html", counts=counts, top_diseases=top_diseases)
+
+
+@app.route("/admin/users")
+@admin_required
+def admin_users():
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """SELECT patient_id, full_name, email, phone, status, created_at
+           FROM patients ORDER BY patient_id"""
+    )
+    patients = cursor.fetchall()
+    cursor.close()
+    connection.close()
+    return render_template("admin_users.html", patients=patients)
+
+
+@app.route("/admin/users/<int:patient_id>/toggle", methods=["POST"])
+@admin_required
+def admin_toggle_user(patient_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """UPDATE patients
+           SET status = CASE WHEN status = 'ACTIVE' THEN 'BLOCKED' ELSE 'ACTIVE' END
+           WHERE patient_id = :1""",
+        [patient_id],
+    )
+    connection.commit()
+    cursor.close()
+    connection.close()
+    flash("User status updated", "info")
+    return redirect(url_for("admin_users"))
+
+
+@app.route("/admin/appointments")
+@admin_required
+def admin_appointments():
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """SELECT a.appointment_id, p.full_name, d.full_name, a.appointment_date, a.status
+           FROM appointments a
+           JOIN patients p ON p.patient_id = a.patient_id
+           JOIN doctors d ON d.doctor_id = a.doctor_id
+           ORDER BY CASE WHEN a.status = 'PENDING' THEN 0 ELSE 1 END,
+                    a.appointment_date, a.appointment_id"""
+    )
+    rows = cursor.fetchall()
+    cursor.close()
+    connection.close()
+    appointment_list = [
+        {"id": r[0], "patient": r[1], "doctor": r[2], "date": r[3], "status": r[4]}
+        for r in rows
+    ]
+    return render_template("admin_appointments.html", appointments=appointment_list)
+
+
+@app.route("/admin/appointments/<int:appointment_id>/<action>", methods=["POST"])
+@admin_required
+def admin_update_appointment(appointment_id, action):
+    new_status = {"approve": "APPROVED", "reject": "REJECTED"}.get(action)
+    if new_status is None:
+        flash("Invalid action", "danger")
+        return redirect(url_for("admin_appointments"))
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        "UPDATE appointments SET status = :1 WHERE appointment_id = :2 AND status = 'PENDING'",
+        [new_status, appointment_id],
+    )
+    connection.commit()
+    cursor.close()
+    connection.close()
+    flash("Appointment " + new_status.lower(), "success")
+    return redirect(url_for("admin_appointments"))
+
 if __name__ == "__main__":
     app.run(debug=True)

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Manage Appointments{% endblock %}
+{% block content %}
+<h2 class="mb-3">Manage Appointments</h2>
+{% set colors = {'PENDING': 'warning', 'APPROVED': 'success', 'REJECTED': 'danger', 'CANCELLED': 'secondary'} %}
+
+{% if appointments %}
+<div class="table-responsive">
+    <table class="table table-bordered bg-white align-middle">
+        <thead class="table-primary">
+            <tr><th>ID</th><th>Patient</th><th>Doctor</th><th>Date</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+            {% for a in appointments %}
+            <tr>
+                <td>{{ a.id }}</td>
+                <td>{{ a.patient }}</td>
+                <td>{{ a.doctor }}</td>
+                <td>{{ a.date.strftime('%d %b %Y') }}</td>
+                <td><span class="badge bg-{{ colors[a.status] }}">{{ a.status }}</span></td>
+                <td>
+                    {% if a.status == 'PENDING' %}
+                    <div class="d-flex gap-2">
+                        <form method="POST" action="{{ url_for('admin_update_appointment', appointment_id=a.id, action='approve') }}">
+                            <button type="submit" class="btn btn-sm btn-success">Approve</button>
+                        </form>
+                        <form method="POST" action="{{ url_for('admin_update_appointment', appointment_id=a.id, action='reject') }}">
+                            <button type="submit" class="btn btn-sm btn-danger">Reject</button>
+                        </form>
+                    </div>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="alert alert-info">No appointments yet.</div>
+{% endif %}
+{% endblock %}

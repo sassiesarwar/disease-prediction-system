@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard{% endblock %}
+{% block content %}
+<h2 class="mb-4">Admin Dashboard</h2>
+<div class="row g-3 mb-4">
+    <div class="col-md-4 col-lg">
+        <div class="card text-center shadow-sm h-100"><div class="card-body">
+            <h6 class="text-muted">Patients</h6><h2>{{ counts[0] }}</h2>
+        </div></div>
+    </div>
+    <div class="col-md-4 col-lg">
+        <div class="card text-center shadow-sm h-100"><div class="card-body">
+            <h6 class="text-muted">Doctors</h6><h2>{{ counts[1] }}</h2>
+        </div></div>
+    </div>
+    <div class="col-md-4 col-lg">
+        <div class="card text-center shadow-sm h-100"><div class="card-body">
+            <h6 class="text-muted">Appointments</h6><h2>{{ counts[2] }}</h2>
+        </div></div>
+    </div>
+    <div class="col-md-4 col-lg">
+        <div class="card text-center shadow-sm h-100"><div class="card-body">
+            <h6 class="text-muted">Pending</h6><h2>{{ counts[3] }}</h2>
+        </div></div>
+    </div>
+    <div class="col-md-4 col-lg">
+        <div class="card text-center shadow-sm h-100"><div class="card-body">
+            <h6 class="text-muted">Predictions</h6><h2>{{ counts[4] }}</h2>
+        </div></div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card shadow-sm mb-3"><div class="card-body">
+            <h5>Top Predicted Diseases</h5>
+            {% if top_diseases %}
+            <table class="table mb-0">
+                <thead><tr><th>Disease</th><th>Times predicted</th></tr></thead>
+                <tbody>
+                    {% for t in top_diseases %}
+                    <tr><td>{{ t[0] }}</td><td>{{ t[1] }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="text-muted mb-0">No predictions yet.</p>
+            {% endif %}
+        </div></div>
+    </div>
+    <div class="col-md-6">
+        <div class="card shadow-sm mb-3"><div class="card-body">
+            <h5>Manage</h5>
+            <a href="{{ url_for('admin_users') }}" class="btn btn-primary me-2">Users</a>
+            <a href="{{ url_for('admin_appointments') }}" class="btn btn-primary">Appointments</a>
+        </div></div>
+    </div>
+</div>
+{% endblock %}

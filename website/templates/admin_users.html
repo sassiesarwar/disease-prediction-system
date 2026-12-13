@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Manage Users{% endblock %}
+{% block content %}
+<h2 class="mb-3">Manage Users</h2>
+<div class="table-responsive">
+    <table class="table table-bordered bg-white align-middle">
+        <thead class="table-primary">
+            <tr>
+                <th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Status</th><th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in patients %}
+            <tr>
+                <td>{{ p[0] }}</td>
+                <td>{{ p[1] }}</td>
+                <td>{{ p[2] }}</td>
+                <td>{{ p[3] or '-' }}</td>
+                <td>{{ p[5].strftime('%d %b %Y') if p[5] else '-' }}</td>
+                <td>
+                    {% if p[4] == 'ACTIVE' %}
+                    <span class="badge bg-success">ACTIVE</span>
+                    {% else %}
+                    <span class="badge bg-danger">BLOCKED</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <form method="POST" action="{{ url_for('admin_toggle_user', patient_id=p[0]) }}">
+                        {% if p[4] == 'ACTIVE' %}
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Block</button>
+                        {% else %}
+                        <button type="submit" class="btn btn-sm btn-outline-success">Unblock</button>
+                        {% endif %}
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
