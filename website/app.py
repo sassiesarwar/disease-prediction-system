@@ -482,5 +482,137 @@ def admin_update_appointment(appointment_id, action):
     flash("Appointment " + new_status.lower(), "success")
     return redirect(url_for("admin_appointments"))
 
+def parse_doctor_form():
+    full_name = request.form["full_name"].strip()
+    spec_id = request.form["spec_id"]
+    phone = request.form["phone"].strip() or None
+    email = request.form["email"].strip() or None
+    available_days = request.form["available_days"].strip() or None
+    fee_text = request.form["fee"].strip()
+    if not full_name or not spec_id.isdigit():
+        return None, "Name and specialization are required"
+    fee = None
+    if fee_text:
+        try:
+            fee = float(fee_text)
+        except ValueError:
+            return None, "Fee must be a number"
+        if fee < 0:
+            return None, "Fee cannot be negative"
+    return [full_name, int(spec_id), phone, email, available_days, fee], None
+
+
+@app.route("/admin/doctors")
+@admin_required
+def admin_doctors():
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """SELECT d.doctor_id, d.full_name, s.spec_name, d.phone, d.email,
+                  d.available_days, d.fee, fn_doctor_appointment_count(d.doctor_id)
+           FROM doctors d
+           JOIN specializations s ON s.spec_id = d.spec_id
+           ORDER BY d.doctor_id"""
+    )
+    doctor_list = cursor.fetchall()
+    cursor.close()
+    connection.close()
+    return render_template("admin_doctors.html", doctors=doctor_list)
+
+
+@app.route("/admin/doctors/add", methods=["GET", "POST"])
+@admin_required
+def admin_add_doctor():
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("SELECT spec_id, spec_name FROM specializations ORDER BY spec_name")
+    specializations = cursor.fetchall()
+
+    if request.method == "POST":
+        values, error = parse_doctor_form()
+        if error:
+            flash(error, "danger")
+        else:
+            try:
+                cursor.execute(
+                    """INSERT INTO doctors (full_name, spec_id, phone, email, available_days, fee)
+                       VALUES (:1, :2, :3, :4, :5, :6)""",
+                    values,
+                )
+                connection.commit()
+                cursor.close()
+                connection.close()
+                flash("Doctor added", "success")
+                return redirect(url_for("admin_doctors"))
+            except oracledb.IntegrityError:
+                flash("A doctor with this email already exists", "danger")
+
+    cursor.close()
+    connection.close()
+    return render_template(
+        "admin_doctor_form.html", doctor=None, specializations=specializations, title="Add Doctor"
+    )
+
+
+@app.route("/admin/doctors/<int:doctor_id>/edit", methods=["GET", "POST"])
+@admin_required
+def admin_edit_doctor(doctor_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("SELECT spec_id, spec_name FROM specializations ORDER BY spec_name")
+    specializations = cursor.fetchall()
+
+    if request.method == "POST":
+        values, error = parse_doctor_form()
+        if error:
+            flash(error, "danger")
+        else:
+            try:
+                cursor.execute(
+                    """UPDATE doctors
+                       SET full_name = :1, spec_id = :2, phone = :3, email = :4,
+                           available_days = :5, fee = :6
+                       WHERE doctor_id = :7""",
+                    values + [doctor_id],
+                )
+                connection.commit()
+                cursor.close()
+                connection.close()
+                flash("Doctor updated", "success")
+                return redirect(url_for("admin_doctors"))
+            except oracledb.IntegrityError:
+                flash("A doctor with this email already exists", "danger")
+
+    cursor.execute(
+        """SELECT full_name, spec_id, phone, email, available_days, fee
+           FROM doctors WHERE doctor_id = :1""",
+        [doctor_id],
+    )
+    doctor = cursor.fetchone()
+    cursor.close()
+    connection.close()
+    if doctor is None:
+        flash("Doctor not found", "danger")
+        return redirect(url_for("admin_doctors"))
+    return render_template(
+        "admin_doctor_form.html", doctor=doctor, specializations=specializations, title="Edit Doctor"
+    )
+
+
+@app.route("/admin/doctors/<int:doctor_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_doctor(doctor_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("DELETE FROM doctors WHERE doctor_id = :1", [doctor_id])
+        connection.commit()
+        flash("Doctor deleted", "info")
+    except oracledb.IntegrityError:
+        flash("This doctor has appointments, so he/she cannot be deleted", "danger")
+    cursor.close()
+    connection.close()
+    return redirect(url_for("admin_doctors"))
+
 if __name__ == "__main__":
     app.run(debug=True)
