@@ -614,5 +614,48 @@ def admin_delete_doctor(doctor_id):
     connection.close()
     return redirect(url_for("admin_doctors"))
 
+@app.route("/admin/reports")
+@admin_required
+def admin_reports():
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    cursor.execute(
+        "SELECT status, COUNT(*) FROM appointments GROUP BY status ORDER BY COUNT(*) DESC"
+    )
+    by_status = cursor.fetchall()
+
+    cursor.execute(
+        """SELECT doctor_name, COUNT(*)
+           FROM v_appointment_summary
+           GROUP BY doctor_name
+           ORDER BY COUNT(*) DESC, doctor_name"""
+    )
+    by_doctor = cursor.fetchall()
+
+    cursor.execute(
+        """SELECT d.disease_name, COUNT(*), ROUND(AVG(p.confidence), 2)
+           FROM predictions p
+           JOIN diseases d ON d.disease_id = p.disease_id
+           GROUP BY d.disease_name
+           ORDER BY COUNT(*) DESC"""
+    )
+    by_disease = cursor.fetchall()
+
+    cursor.execute(
+        "SELECT log_time, action FROM activity_logs ORDER BY log_id DESC FETCH FIRST 20 ROWS ONLY"
+    )
+    logs = cursor.fetchall()
+
+    cursor.close()
+    connection.close()
+    return render_template(
+        "admin_reports.html",
+        by_status=by_status,
+        by_doctor=by_doctor,
+        by_disease=by_disease,
+        logs=logs,
+    )
+
 if __name__ == "__main__":
     app.run(debug=True)
