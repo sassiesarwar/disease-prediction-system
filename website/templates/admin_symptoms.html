@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Manage Symptoms{% endblock %}
+{% block content %}
+<h2 class="mb-3">Manage Symptoms</h2>
+<form method="POST" action="{{ url_for('admin_symptoms') }}" class="row g-2 mb-4">
+    <div class="col-md-5">
+        <input type="text" name="symptom_name" class="form-control" placeholder="New symptom name" maxlength="100" required>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">Add Symptom</button>
+    </div>
+</form>
+<div class="table-responsive">
+    <table class="table table-bordered bg-white align-middle">
+        <thead class="table-primary">
+            <tr><th>ID</th><th>Symptom</th><th>Used in diseases</th><th></th></tr>
+        </thead>
+        <tbody>
+            {% for s in symptoms %}
+            <tr>
+                <td>{{ s[0] }}</td>
+                <td>{{ s[1] }}</td>
+                <td>{{ s[2] }}</td>
+                <td>
+                    <form method="POST" action="{{ url_for('admin_delete_symptom', symptom_id=s[0]) }}"
+                          onsubmit="return confirm('Delete this symptom?');">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+<a href="{{ url_for('admin_diseases') }}">Back to diseases</a>
+{% endblock %}

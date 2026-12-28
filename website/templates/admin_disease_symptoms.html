@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Disease Symptoms{% endblock %}
+{% block content %}
+<h2 class="mb-3">Symptoms of {{ disease_name }}</h2>
+<div class="card shadow-sm">
+    <div class="card-body">
+        <p class="text-muted">Tick the symptoms that belong to this disease.</p>
+        <form method="POST">
+            <div class="row">
+                {% for s in symptoms %}
+                <div class="col-6 col-md-4 col-lg-3 mb-2">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="symptom_ids"
+                               value="{{ s[0] }}" id="sym{{ s[0] }}" {% if s[0] in mapped %}checked{% endif %}>
+                        <label class="form-check-label" for="sym{{ s[0] }}">{{ s[1] }}</label>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            <button type="submit" class="btn btn-primary mt-3">Save Symptoms</button>
+            <a href="{{ url_for('admin_diseases') }}" class="btn btn-link mt-3">Back</a>
+        </form>
+    </div>
+</div>
+{% endblock %}

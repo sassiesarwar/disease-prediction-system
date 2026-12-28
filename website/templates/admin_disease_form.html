@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h3 class="mb-3">{{ title }}</h3>
+                <form method="POST">
+                    <div class="mb-3">
+                        <label class="form-label">Disease Name</label>
+                        <input type="text" name="disease_name" class="form-control"
+                               value="{{ disease[0] if disease else '' }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea name="description" class="form-control" rows="3" maxlength="500">{{ disease[1] or '' if disease else '' }}</textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Recommended Specialization</label>
+                        <select name="spec_id" class="form-select">
+                            <option value="">None</option>
+                            {% for s in specializations %}
+                            <option value="{{ s[0] }}" {% if disease and disease[2] == s[0] %}selected{% endif %}>{{ s[1] }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Save</button>
+                </form>
+                <a href="{{ url_for('admin_diseases') }}" class="d-block mt-3">Back to diseases</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

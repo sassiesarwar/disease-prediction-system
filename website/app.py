@@ -657,5 +657,224 @@ def admin_reports():
         logs=logs,
     )
 
+def parse_disease_form():
+    name = request.form["disease_name"].strip()
+    description = request.form["description"].strip() or None
+    spec_id = request.form["spec_id"]
+    if not name:
+        return None, "Disease name is required"
+    if description and len(description) > 500:
+        return None, "Description must be 500 characters or less"
+    return [name, description, int(spec_id) if spec_id.isdigit() else None], None
+
+
+@app.route("/admin/diseases")
+@admin_required
+def admin_diseases():
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """SELECT d.disease_id, d.disease_name, d.description, s.spec_name,
+                  COUNT(ds.symptom_id)
+           FROM diseases d
+           LEFT JOIN specializations s ON s.spec_id = d.spec_id
+           LEFT JOIN disease_symptoms ds ON ds.disease_id = d.disease_id
+           GROUP BY d.disease_id, d.disease_name, d.description, s.spec_name
+           ORDER BY d.disease_name"""
+    )
+    disease_list = cursor.fetchall()
+    cursor.close()
+    connection.close()
+    return render_template("admin_diseases.html", diseases=disease_list)
+
+
+@app.route("/admin/diseases/add", methods=["GET", "POST"])
+@admin_required
+def admin_add_disease():
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("SELECT spec_id, spec_name FROM specializations ORDER BY spec_name")
+    specializations = cursor.fetchall()
+
+    if request.method == "POST":
+        values, error = parse_disease_form()
+        if error:
+            flash(error, "danger")
+        else:
+            try:
+                cursor.execute(
+                    "INSERT INTO diseases (disease_name, description, spec_id) VALUES (:1, :2, :3)",
+                    values,
+                )
+                connection.commit()
+                cursor.close()
+                connection.close()
+                flash("Disease added. Now choose its symptoms.", "success")
+                return redirect(url_for("admin_diseases"))
+            except oracledb.IntegrityError:
+                connection.rollback()
+                flash("A disease with this name already exists", "danger")
+
+    cursor.close()
+    connection.close()
+    return render_template(
+        "admin_disease_form.html", disease=None, specializations=specializations, title="Add Disease"
+    )
+
+
+@app.route("/admin/diseases/<int:disease_id>/edit", methods=["GET", "POST"])
+@admin_required
+def admin_edit_disease(disease_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("SELECT spec_id, spec_name FROM specializations ORDER BY spec_name")
+    specializations = cursor.fetchall()
+
+    if request.method == "POST":
+        values, error = parse_disease_form()
+        if error:
+            flash(error, "danger")
+        else:
+            try:
+                cursor.execute(
+                    """UPDATE diseases SET disease_name = :1, description = :2, spec_id = :3
+                       WHERE disease_id = :4""",
+                    values + [disease_id],
+                )
+                connection.commit()
+                cursor.close()
+                connection.close()
+                flash("Disease updated", "success")
+                return redirect(url_for("admin_diseases"))
+            except oracledb.IntegrityError:
+                connection.rollback()
+                flash("A disease with this name already exists", "danger")
+
+    cursor.execute(
+        "SELECT disease_name, description, spec_id FROM diseases WHERE disease_id = :1",
+        [disease_id],
+    )
+    disease = cursor.fetchone()
+    cursor.close()
+    connection.close()
+    if disease is None:
+        flash("Disease not found", "danger")
+        return redirect(url_for("admin_diseases"))
+    return render_template(
+        "admin_disease_form.html", disease=disease, specializations=specializations, title="Edit Disease"
+    )
+
+
+@app.route("/admin/diseases/<int:disease_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_disease(disease_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("DELETE FROM disease_symptoms WHERE disease_id = :1", [disease_id])
+        cursor.execute("DELETE FROM diseases WHERE disease_id = :1", [disease_id])
+        connection.commit()
+        flash("Disease deleted", "info")
+    except oracledb.IntegrityError:
+        connection.rollback()
+        flash("This disease already has patient predictions, so it cannot be deleted", "danger")
+    cursor.close()
+    connection.close()
+    return redirect(url_for("admin_diseases"))
+
+
+@app.route("/admin/diseases/<int:disease_id>/symptoms", methods=["GET", "POST"])
+@admin_required
+def admin_disease_symptoms(disease_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("SELECT disease_name FROM diseases WHERE disease_id = :1", [disease_id])
+    disease = cursor.fetchone()
+    if disease is None:
+        cursor.close()
+        connection.close()
+        flash("Disease not found", "danger")
+        return redirect(url_for("admin_diseases"))
+
+    if request.method == "POST":
+        selected = [int(x) for x in request.form.getlist("symptom_ids") if x.isdigit()]
+        try:
+            cursor.execute("DELETE FROM disease_symptoms WHERE disease_id = :1", [disease_id])
+            for symptom_id in selected:
+                cursor.execute(
+                    "INSERT INTO disease_symptoms (disease_id, symptom_id) VALUES (:1, :2)",
+                    [disease_id, symptom_id],
+                )
+            connection.commit()
+            cursor.close()
+            connection.close()
+            flash("Symptoms updated", "success")
+            return redirect(url_for("admin_diseases"))
+        except oracledb.IntegrityError:
+            connection.rollback()
+            flash("Invalid symptom selected", "danger")
+
+    cursor.execute("SELECT symptom_id, symptom_name FROM symptoms ORDER BY symptom_name")
+    symptoms = cursor.fetchall()
+    cursor.execute("SELECT symptom_id FROM disease_symptoms WHERE disease_id = :1", [disease_id])
+    mapped = {row[0] for row in cursor.fetchall()}
+    cursor.close()
+    connection.close()
+    return render_template(
+        "admin_disease_symptoms.html", disease_name=disease[0], symptoms=symptoms, mapped=mapped
+    )
+
+
+@app.route("/admin/symptoms", methods=["GET", "POST"])
+@admin_required
+def admin_symptoms():
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    if request.method == "POST":
+        name = request.form["symptom_name"].strip()
+        if not name or len(name) > 100:
+            flash("Symptom name is required (max 100 characters)", "danger")
+        else:
+            try:
+                cursor.execute("INSERT INTO symptoms (symptom_name) VALUES (:1)", [name])
+                connection.commit()
+                flash("Symptom added", "success")
+            except oracledb.IntegrityError:
+                connection.rollback()
+                flash("This symptom already exists", "danger")
+        cursor.close()
+        connection.close()
+        return redirect(url_for("admin_symptoms"))
+
+    cursor.execute(
+        """SELECT s.symptom_id, s.symptom_name, COUNT(ds.disease_id)
+           FROM symptoms s
+           LEFT JOIN disease_symptoms ds ON ds.symptom_id = s.symptom_id
+           GROUP BY s.symptom_id, s.symptom_name
+           ORDER BY s.symptom_name"""
+    )
+    symptom_list = cursor.fetchall()
+    cursor.close()
+    connection.close()
+    return render_template("admin_symptoms.html", symptoms=symptom_list)
+
+
+@app.route("/admin/symptoms/<int:symptom_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_symptom(symptom_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("DELETE FROM symptoms WHERE symptom_id = :1", [symptom_id])
+        connection.commit()
+        flash("Symptom deleted", "info")
+    except oracledb.IntegrityError:
+        connection.rollback()
+        flash("This symptom is linked to a disease. Remove it from the disease first.", "danger")
+    cursor.close()
+    connection.close()
+    return redirect(url_for("admin_symptoms"))
+
 if __name__ == "__main__":
     app.run(debug=True)

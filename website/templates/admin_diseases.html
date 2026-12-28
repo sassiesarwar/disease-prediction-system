@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Manage Diseases{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="mb-0">Manage Diseases</h2>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('admin_symptoms') }}" class="btn btn-outline-primary">Manage Symptoms</a>
+        <a href="{{ url_for('admin_add_disease') }}" class="btn btn-primary">Add Disease</a>
+    </div>
+</div>
+<div class="table-responsive">
+    <table class="table table-bordered bg-white align-middle">
+        <thead class="table-primary">
+            <tr><th>ID</th><th>Disease</th><th>Specialist</th><th>Description</th><th>Symptoms</th><th></th></tr>
+        </thead>
+        <tbody>
+            {% for d in diseases %}
+            <tr>
+                <td>{{ d[0] }}</td>
+                <td>{{ d[1] }}</td>
+                <td>{{ d[3] or '-' }}</td>
+                <td>{{ (d[2] or '-')[:60] }}</td>
+                <td>{{ d[4] }}</td>
+                <td>
+                    <div class="d-flex gap-2">
+                        <a href="{{ url_for('admin_disease_symptoms', disease_id=d[0]) }}" class="btn btn-sm btn-outline-secondary">Symptoms</a>
+                        <a href="{{ url_for('admin_edit_disease', disease_id=d[0]) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                        <form method="POST" action="{{ url_for('admin_delete_disease', disease_id=d[0]) }}"
+                              onsubmit="return confirm('Delete this disease?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
