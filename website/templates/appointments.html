@@ -24,11 +24,20 @@
                 <td>{{ a.date.strftime('%d %b %Y') }}</td>
                 <td><span class="badge bg-{{ colors[a.status] }}">{{ a.status }}</span></td>
                 <td>
-                    {% if a.status in ['PENDING', 'APPROVED'] %}
-                    <form method="POST" action="{{ url_for('cancel_appointment', appointment_id=a.id) }}">
-                        <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
-                    </form>
-                    {% endif %}
+                    <div class="d-flex gap-2 align-items-center">
+                        {% if a.status in ['PENDING', 'APPROVED'] %}
+                        <form method="POST" action="{{ url_for('cancel_appointment', appointment_id=a.id) }}">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
+                        </form>
+                        {% endif %}
+                        {% if a.status == 'APPROVED' %}
+                            {% if a.rating %}
+                            <span class="text-muted">Rated {{ a.rating }}/5</span>
+                            {% else %}
+                            <a href="{{ url_for('feedback', appointment_id=a.id) }}" class="btn btn-sm btn-outline-primary">Give feedback</a>
+                            {% endif %}
+                        {% endif %}
+                    </div>
                 </td>
             </tr>
             {% endfor %}

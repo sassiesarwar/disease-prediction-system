@@ -26,6 +26,7 @@
                 <th>Specialization</th>
                 <th>Available Days</th>
                 <th>Fee</th>
+                <th>Rating</th>
                 <th></th>
             </tr>
         </thead>
@@ -36,6 +37,7 @@
                 <td>{{ d[2] }}</td>
                 <td>{{ d[3] }}</td>
                 <td>{{ d[4] if d[4] is not none else '-' }}</td>
+                <td>{% if d[6] and d[6] > 0 %}{{ d[5] }} / 5 ({{ d[6] }}){% else %}-{% endif %}</td>
                 <td><a href="{{ url_for('book', doctor_id=d[0]) }}" class="btn btn-sm btn-primary">Book</a></td>
             </tr>
             {% endfor %}

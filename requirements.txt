@@ -1,0 +1,7 @@
+flask
+gunicorn
+oracledb
+python-dotenv
+scikit-learn
+pandas
+joblib

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Patient Feedback{% endblock %}
+{% block content %}
+<h2 class="mb-3">Patient Feedback</h2>
+{% if feedback_list %}
+<div class="table-responsive">
+    <table class="table table-bordered bg-white align-middle">
+        <thead class="table-primary">
+            <tr><th>Date</th><th>Patient</th><th>Doctor</th><th>Rating</th><th>Comments</th></tr>
+        </thead>
+        <tbody>
+            {% for f in feedback_list %}
+            <tr>
+                <td>{{ f[0].strftime('%d %b %Y') }}</td>
+                <td>{{ f[1] }}</td>
+                <td>{{ f[2] }}</td>
+                <td>{{ f[3] }} / 5</td>
+                <td>{{ f[4] or '-' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="alert alert-info">No feedback yet.</div>
+{% endif %}
+{% endblock %}

@@ -1,9 +1,11 @@
 import os
+import re
+import sqlite3
+import tempfile
 from datetime import date, datetime
 from functools import wraps
 
 import joblib
-import oracledb
 import pandas as pd
 from dotenv import load_dotenv
 from flask import Flask, flash, redirect, render_template, request, session, url_for
@@ -14,19 +16,128 @@ load_dotenv()
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY")
 
-MODEL_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "model")
+# DB_TYPE=oracle (default) is the real project database (Oracle 19c).
+# DB_TYPE=sqlite is only used for the free live demo on a hosting platform.
+DB_TYPE = os.getenv("DB_TYPE", "oracle").lower()
+
+if DB_TYPE == "oracle":
+    import oracledb
+
+    DBIntegrityError = oracledb.IntegrityError
+else:
+    DBIntegrityError = sqlite3.IntegrityError
+
+BASE_FOLDER = os.path.dirname(os.path.abspath(__file__))
+MODEL_FOLDER = os.path.join(BASE_FOLDER, "..", "model")
+DATABASE_FOLDER = os.path.join(BASE_FOLDER, "..", "database")
+SQLITE_PATH = os.getenv("SQLITE_PATH", os.path.join(tempfile.gettempdir(), "disease_prediction.db"))
+
 model = joblib.load(os.path.join(MODEL_FOLDER, "disease_model.pkl"))
 symptom_columns = joblib.load(os.path.join(MODEL_FOLDER, "symptom_columns.pkl"))
 
 
-def get_connection():
-    return oracledb.connect(
-        user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
-        dsn=os.getenv("DB_DSN"),
+# ---------------------------------------------------------------------------
+# Database layer
+# ---------------------------------------------------------------------------
+def _to_datetime(value):
+    return datetime.fromisoformat(value.decode())
+
+
+sqlite3.register_converter("DATE", _to_datetime)
+sqlite3.register_converter("TIMESTAMP", _to_datetime)
+sqlite3.register_adapter(datetime, lambda value: value.isoformat(sep=" "))
+sqlite3.register_adapter(date, lambda value: value.isoformat())
+
+
+def translate_sql(sql):
+    """Turn the Oracle style SQL used in this project into SQLite SQL."""
+    sql = re.sub(r":(\d+)", "?", sql)
+    sql = re.sub(r"\s+FROM\s+dual", "", sql, flags=re.IGNORECASE)
+    sql = re.sub(r"FETCH\s+FIRST\s+(\d+)\s+ROWS\s+ONLY", r"LIMIT \1", sql, flags=re.IGNORECASE)
+    sql = sql.replace(
+        "fn_doctor_appointment_count(d.doctor_id)",
+        "(SELECT COUNT(*) FROM appointments WHERE doctor_id = d.doctor_id "
+        "AND status IN ('PENDING', 'APPROVED'))",
     )
+    return sql
 
 
+class SQLiteCursor:
+    def __init__(self, cursor):
+        self._cursor = cursor
+
+    def execute(self, sql, params=None):
+        self._cursor.execute(translate_sql(sql), params or [])
+        return self
+
+    def fetchone(self):
+        return self._cursor.fetchone()
+
+    def fetchall(self):
+        return self._cursor.fetchall()
+
+    def close(self):
+        self._cursor.close()
+
+
+class SQLiteConnection:
+    def __init__(self, connection):
+        self._connection = connection
+
+    def cursor(self):
+        return SQLiteCursor(self._connection.cursor())
+
+    def commit(self):
+        self._connection.commit()
+
+    def rollback(self):
+        self._connection.rollback()
+
+    def close(self):
+        self._connection.close()
+
+
+def get_connection():
+    if DB_TYPE == "oracle":
+        return oracledb.connect(
+            user=os.getenv("DB_USER"),
+            password=os.getenv("DB_PASSWORD"),
+            dsn=os.getenv("DB_DSN"),
+        )
+    connection = sqlite3.connect(SQLITE_PATH, detect_types=sqlite3.PARSE_DECLTYPES)
+    connection.execute("PRAGMA foreign_keys = ON")
+    return SQLiteConnection(connection)
+
+
+def init_sqlite():
+    """Create the demo database from the SQL files the first time the app starts."""
+    connection = sqlite3.connect(SQLITE_PATH)
+    cursor = connection.cursor()
+    cursor.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'patients'")
+    if cursor.fetchone() is None:
+        for file_name in ("sqlite_schema.sql", "sqlite_seed.sql"):
+            with open(os.path.join(DATABASE_FOLDER, file_name), encoding="utf-8") as sql_file:
+                connection.executescript(sql_file.read())
+    admin_username = os.getenv("ADMIN_USERNAME")
+    admin_password = os.getenv("ADMIN_PASSWORD")
+    if admin_username and admin_password:
+        cursor.execute("SELECT COUNT(*) FROM admins WHERE username = ?", [admin_username])
+        if cursor.fetchone()[0] == 0:
+            cursor.execute(
+                "INSERT INTO admins (username, password_hash) VALUES (?, ?)",
+                [admin_username, generate_password_hash(admin_password)],
+            )
+    connection.commit()
+    connection.close()
+
+
+if DB_TYPE == "sqlite":
+    init_sqlite()
+
+
+# ---------------------------------------------------------------------------
+# Login helpers
+# ---------------------------------------------------------------------------
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
@@ -37,6 +148,19 @@ def login_required(view):
     return wrapped
 
 
+def admin_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if "admin_id" not in session:
+            flash("Please login as admin first", "warning")
+            return redirect(url_for("admin_login"))
+        return view(*args, **kwargs)
+    return wrapped
+
+
+# ---------------------------------------------------------------------------
+# Patient side
+# ---------------------------------------------------------------------------
 @app.route("/")
 def home():
     return render_template("home.html")
@@ -61,7 +185,7 @@ def register():
             connection.close()
             flash("Registration successful. Please login.", "success")
             return redirect(url_for("login"))
-        except oracledb.IntegrityError:
+        except DBIntegrityError:
             flash("This email is already registered", "danger")
     return render_template("register.html")
 
@@ -167,7 +291,9 @@ def doctors():
     cursor.execute("SELECT spec_id, spec_name FROM specializations ORDER BY spec_name")
     specializations = cursor.fetchall()
 
-    query = """SELECT d.doctor_id, d.full_name, s.spec_name, d.available_days, d.fee
+    query = """SELECT d.doctor_id, d.full_name, s.spec_name, d.available_days, d.fee,
+                      (SELECT ROUND(AVG(f.rating), 1) FROM feedback f WHERE f.doctor_id = d.doctor_id),
+                      (SELECT COUNT(*) FROM feedback f WHERE f.doctor_id = d.doctor_id)
                FROM doctors d
                JOIN specializations s ON s.spec_id = d.spec_id"""
     params = []
@@ -245,10 +371,11 @@ def appointments():
     connection = get_connection()
     cursor = connection.cursor()
     cursor.execute(
-        """SELECT a.appointment_id, d.full_name, s.spec_name, a.appointment_date, a.status
+        """SELECT a.appointment_id, d.full_name, s.spec_name, a.appointment_date, a.status, f.rating
            FROM appointments a
            JOIN doctors d ON d.doctor_id = a.doctor_id
            JOIN specializations s ON s.spec_id = d.spec_id
+           LEFT JOIN feedback f ON f.appointment_id = a.appointment_id
            WHERE a.patient_id = :1
            ORDER BY a.appointment_date DESC, a.appointment_id DESC""",
         [session["patient_id"]],
@@ -257,7 +384,14 @@ def appointments():
     cursor.close()
     connection.close()
     appointment_list = [
-        {"id": r[0], "doctor": r[1], "specialization": r[2], "date": r[3], "status": r[4]}
+        {
+            "id": r[0],
+            "doctor": r[1],
+            "specialization": r[2],
+            "date": r[3],
+            "status": r[4],
+            "rating": r[5],
+        }
         for r in rows
     ]
     return render_template("appointments.html", appointments=appointment_list)
@@ -279,6 +413,61 @@ def cancel_appointment(appointment_id):
     connection.close()
     flash("Appointment cancelled", "info")
     return redirect(url_for("appointments"))
+
+
+@app.route("/feedback/<int:appointment_id>", methods=["GET", "POST"])
+@login_required
+def feedback(appointment_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """SELECT a.appointment_id, a.doctor_id, d.full_name, a.appointment_date, a.status
+           FROM appointments a
+           JOIN doctors d ON d.doctor_id = a.doctor_id
+           WHERE a.appointment_id = :1 AND a.patient_id = :2""",
+        [appointment_id, session["patient_id"]],
+    )
+    appointment = cursor.fetchone()
+    if appointment is None or appointment[4] != "APPROVED":
+        cursor.close()
+        connection.close()
+        flash("Feedback can only be given for your approved appointments", "warning")
+        return redirect(url_for("appointments"))
+
+    cursor.execute("SELECT COUNT(*) FROM feedback WHERE appointment_id = :1", [appointment_id])
+    if cursor.fetchone()[0] > 0:
+        cursor.close()
+        connection.close()
+        flash("You have already given feedback for this appointment", "info")
+        return redirect(url_for("appointments"))
+
+    if request.method == "POST":
+        rating = request.form.get("rating", "")
+        feedback_text = request.form.get("feedback_text", "").strip() or None
+        if not rating.isdigit() or not 1 <= int(rating) <= 5:
+            flash("Please choose a rating from 1 to 5", "danger")
+        elif feedback_text and len(feedback_text) > 300:
+            flash("Feedback must be 300 characters or less", "danger")
+        else:
+            try:
+                cursor.execute(
+                    """INSERT INTO feedback (appointment_id, patient_id, doctor_id, rating, feedback_text)
+                       VALUES (:1, :2, :3, :4, :5)""",
+                    [appointment_id, session["patient_id"], appointment[1], int(rating), feedback_text],
+                )
+                connection.commit()
+                cursor.close()
+                connection.close()
+                flash("Thank you for your feedback", "success")
+                return redirect(url_for("appointments"))
+            except DBIntegrityError:
+                connection.rollback()
+                flash("You have already given feedback for this appointment", "info")
+
+    cursor.close()
+    connection.close()
+    return render_template("feedback_form.html", appointment=appointment)
+
 
 @app.route("/history")
 @login_required
@@ -346,16 +535,10 @@ def profile():
     connection.close()
     return render_template("profile.html", patient=patient)
 
-def admin_required(view):
-    @wraps(view)
-    def wrapped(*args, **kwargs):
-        if "admin_id" not in session:
-            flash("Please login as admin first", "warning")
-            return redirect(url_for("admin_login"))
-        return view(*args, **kwargs)
-    return wrapped
 
-
+# ---------------------------------------------------------------------------
+# Admin side
+# ---------------------------------------------------------------------------
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
     if request.method == "POST":
@@ -482,6 +665,7 @@ def admin_update_appointment(appointment_id, action):
     flash("Appointment " + new_status.lower(), "success")
     return redirect(url_for("admin_appointments"))
 
+
 def parse_doctor_form():
     full_name = request.form["full_name"].strip()
     spec_id = request.form["spec_id"]
@@ -544,7 +728,8 @@ def admin_add_doctor():
                 connection.close()
                 flash("Doctor added", "success")
                 return redirect(url_for("admin_doctors"))
-            except oracledb.IntegrityError:
+            except DBIntegrityError:
+                connection.rollback()
                 flash("A doctor with this email already exists", "danger")
 
     cursor.close()
@@ -580,7 +765,8 @@ def admin_edit_doctor(doctor_id):
                 connection.close()
                 flash("Doctor updated", "success")
                 return redirect(url_for("admin_doctors"))
-            except oracledb.IntegrityError:
+            except DBIntegrityError:
+                connection.rollback()
                 flash("A doctor with this email already exists", "danger")
 
     cursor.execute(
@@ -608,11 +794,13 @@ def admin_delete_doctor(doctor_id):
         cursor.execute("DELETE FROM doctors WHERE doctor_id = :1", [doctor_id])
         connection.commit()
         flash("Doctor deleted", "info")
-    except oracledb.IntegrityError:
+    except DBIntegrityError:
+        connection.rollback()
         flash("This doctor has appointments, so he/she cannot be deleted", "danger")
     cursor.close()
     connection.close()
     return redirect(url_for("admin_doctors"))
+
 
 @app.route("/admin/reports")
 @admin_required
@@ -656,6 +844,25 @@ def admin_reports():
         by_disease=by_disease,
         logs=logs,
     )
+
+
+@app.route("/admin/feedback")
+@admin_required
+def admin_feedback():
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """SELECT f.created_at, p.full_name, d.full_name, f.rating, f.feedback_text
+           FROM feedback f
+           JOIN patients p ON p.patient_id = f.patient_id
+           JOIN doctors d ON d.doctor_id = f.doctor_id
+           ORDER BY f.feedback_id DESC"""
+    )
+    feedback_list = cursor.fetchall()
+    cursor.close()
+    connection.close()
+    return render_template("admin_feedback.html", feedback_list=feedback_list)
+
 
 def parse_disease_form():
     name = request.form["disease_name"].strip()
@@ -711,7 +918,7 @@ def admin_add_disease():
                 connection.close()
                 flash("Disease added. Now choose its symptoms.", "success")
                 return redirect(url_for("admin_diseases"))
-            except oracledb.IntegrityError:
+            except DBIntegrityError:
                 connection.rollback()
                 flash("A disease with this name already exists", "danger")
 
@@ -746,7 +953,7 @@ def admin_edit_disease(disease_id):
                 connection.close()
                 flash("Disease updated", "success")
                 return redirect(url_for("admin_diseases"))
-            except oracledb.IntegrityError:
+            except DBIntegrityError:
                 connection.rollback()
                 flash("A disease with this name already exists", "danger")
 
@@ -775,7 +982,7 @@ def admin_delete_disease(disease_id):
         cursor.execute("DELETE FROM diseases WHERE disease_id = :1", [disease_id])
         connection.commit()
         flash("Disease deleted", "info")
-    except oracledb.IntegrityError:
+    except DBIntegrityError:
         connection.rollback()
         flash("This disease already has patient predictions, so it cannot be deleted", "danger")
     cursor.close()
@@ -810,7 +1017,7 @@ def admin_disease_symptoms(disease_id):
             connection.close()
             flash("Symptoms updated", "success")
             return redirect(url_for("admin_diseases"))
-        except oracledb.IntegrityError:
+        except DBIntegrityError:
             connection.rollback()
             flash("Invalid symptom selected", "danger")
 
@@ -840,7 +1047,7 @@ def admin_symptoms():
                 cursor.execute("INSERT INTO symptoms (symptom_name) VALUES (:1)", [name])
                 connection.commit()
                 flash("Symptom added", "success")
-            except oracledb.IntegrityError:
+            except DBIntegrityError:
                 connection.rollback()
                 flash("This symptom already exists", "danger")
         cursor.close()
@@ -869,12 +1076,13 @@ def admin_delete_symptom(symptom_id):
         cursor.execute("DELETE FROM symptoms WHERE symptom_id = :1", [symptom_id])
         connection.commit()
         flash("Symptom deleted", "info")
-    except oracledb.IntegrityError:
+    except DBIntegrityError:
         connection.rollback()
         flash("This symptom is linked to a disease. Remove it from the disease first.", "danger")
     cursor.close()
     connection.close()
     return redirect(url_for("admin_symptoms"))
+
 
 if __name__ == "__main__":
     app.run(debug=True)
