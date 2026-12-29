@@ -5,7 +5,14 @@ import pandas as pd
 
 random.seed(42)
 
-connection = oracledb.connect(user="disease_user", password="Disease#2026", dsn="localhost:1521/orclpdb")
+from dotenv import load_dotenv
+
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "website", ".env"))
+connection = oracledb.connect(
+    user=os.getenv("DB_USER"),
+    password=os.getenv("DB_PASSWORD"),
+    dsn=os.getenv("DB_DSN"),
+)
 cursor = connection.cursor()
 
 cursor.execute("SELECT symptom_name FROM symptoms ORDER BY symptom_name")
