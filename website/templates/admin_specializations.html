@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Manage Specializations{% endblock %}
+{% block content %}
+<h2 class="mb-3">Manage Specializations</h2>
+<form method="POST" action="{{ url_for('admin_specializations') }}" class="row g-2 mb-4">
+    <div class="col-md-5">
+        <input type="text" name="spec_name" class="form-control" placeholder="New specialization name" maxlength="80" required>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">Add Specialization</button>
+    </div>
+</form>
+<div class="table-responsive">
+    <table class="table table-bordered bg-white align-middle">
+        <thead class="table-primary">
+            <tr><th>ID</th><th>Name (edit and save)</th><th>Doctors</th><th>Diseases</th><th></th></tr>
+        </thead>
+        <tbody>
+            {% for s in specializations %}
+            <tr>
+                <td>{{ s[0] }}</td>
+                <td>
+                    <form method="POST" action="{{ url_for('admin_edit_specialization', spec_id=s[0]) }}" class="d-flex gap-2">
+                        <input type="text" name="spec_name" class="form-control form-control-sm" value="{{ s[1] }}" maxlength="80" required>
+                        <button type="submit" class="btn btn-sm btn-outline-primary">Save</button>
+                    </form>
+                </td>
+                <td>{{ s[2] }}</td>
+                <td>{{ s[3] }}</td>
+                <td>
+                    <form method="POST" action="{{ url_for('admin_delete_specialization', spec_id=s[0]) }}"
+                          onsubmit="return confirm('Delete this specialization?');">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+<a href="{{ url_for('admin_doctors') }}">Back to doctors</a>
+{% endblock %}

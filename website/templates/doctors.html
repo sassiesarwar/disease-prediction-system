@@ -4,11 +4,19 @@
 <h2 class="mb-3">Find Doctors</h2>
 
 <form method="GET" action="{{ url_for('doctors') }}" class="row g-2 mb-4">
-    <div class="col-md-5">
+    <div class="col-md-4">
         <select name="spec" class="form-select">
             <option value="">All specializations</option>
             {% for s in specializations %}
             <option value="{{ s[0] }}" {% if s[0]|string == selected_spec %}selected{% endif %}>{{ s[1] }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-3">
+        <select name="day" class="form-select">
+            <option value="">Any day</option>
+            {% for d in days %}
+            <option value="{{ d[0] }}" {% if d[0]|string == selected_day %}selected{% endif %}>Available on {{ d[1] }}</option>
             {% endfor %}
         </select>
     </div>
@@ -45,6 +53,6 @@
     </table>
 </div>
 {% else %}
-<div class="alert alert-info">No doctors found for this specialization.</div>
+<div class="alert alert-info">No doctors found for this filter.</div>
 {% endif %}
 {% endblock %}

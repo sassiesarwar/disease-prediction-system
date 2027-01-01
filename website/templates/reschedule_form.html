@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Reschedule Appointment{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h3 class="mb-3">Reschedule Appointment</h3>
+                <p class="mb-1"><strong>Doctor:</strong> {{ appointment[2] }}</p>
+                <p class="mb-1"><strong>Available days:</strong> {{ appointment[3] }}</p>
+                <p class="mb-3"><strong>Current date:</strong> {{ appointment[4].strftime('%d %b %Y') }} ({{ appointment[5] }})</p>
+                <form method="POST" action="{{ url_for('reschedule_appointment', appointment_id=appointment[0]) }}">
+                    <div class="mb-3">
+                        <label class="form-label">New date</label>
+                        <input type="date" name="appointment_date" class="form-control" min="{{ today }}" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Reschedule</button>
+                </form>
+                <p class="text-muted mt-3 mb-0"><small>An approved appointment goes back to pending and needs approval again.</small></p>
+                <a href="{{ url_for('appointments') }}" class="d-block mt-2">Back to appointments</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

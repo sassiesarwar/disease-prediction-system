@@ -158,6 +158,44 @@ def admin_required(view):
     return wrapped
 
 
+DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def expand_days(text):
+    """Turn 'Mon-Fri' or 'Mon, Wed' into a set of weekday numbers (Mon = 0)."""
+    days = set()
+    if not text:
+        return days
+    for part in re.split(r"[,/&]", text):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            start, end = [p.strip()[:3].title() for p in part.split("-", 1)]
+            if start in DAY_NAMES and end in DAY_NAMES:
+                i, j = DAY_NAMES.index(start), DAY_NAMES.index(end)
+                while True:
+                    days.add(i)
+                    if i == j:
+                        break
+                    i = (i + 1) % 7
+        else:
+            name = part[:3].title()
+            if name in DAY_NAMES:
+                days.add(DAY_NAMES.index(name))
+    return days
+
+
+def check_booking_date(appointment_date, available_days_text):
+    """Return an error message if the date cannot be booked, otherwise None."""
+    if appointment_date.date() < date.today():
+        return "You cannot book a date in the past"
+    available = expand_days(available_days_text)
+    if available and appointment_date.weekday() not in available:
+        return "This doctor is available only on " + available_days_text
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Patient side
 # ---------------------------------------------------------------------------
@@ -226,7 +264,35 @@ def logout():
 @app.route("/dashboard")
 @login_required
 def dashboard():
-    return render_template("dashboard.html")
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """SELECT d.full_name, a.appointment_date, a.status
+           FROM appointments a
+           JOIN doctors d ON d.doctor_id = a.doctor_id
+           WHERE a.patient_id = :1
+           ORDER BY a.appointment_date DESC, a.appointment_id DESC
+           FETCH FIRST 3 ROWS ONLY""",
+        [session["patient_id"]],
+    )
+    recent_appointments = cursor.fetchall()
+    cursor.execute(
+        """SELECT p.predicted_at, dis.disease_name, p.confidence
+           FROM predictions p
+           JOIN diseases dis ON dis.disease_id = p.disease_id
+           WHERE p.patient_id = :1
+           ORDER BY p.predicted_at DESC, p.prediction_id DESC
+           FETCH FIRST 3 ROWS ONLY""",
+        [session["patient_id"]],
+    )
+    recent_predictions = cursor.fetchall()
+    cursor.close()
+    connection.close()
+    return render_template(
+        "dashboard.html",
+        recent_appointments=recent_appointments,
+        recent_predictions=recent_predictions,
+    )
 
 
 @app.route("/symptom-checker", methods=["GET", "POST"])
@@ -286,6 +352,7 @@ def symptom_checker():
 @login_required
 def doctors():
     spec_id = request.args.get("spec", "")
+    day = request.args.get("day", "")
     connection = get_connection()
     cursor = connection.cursor()
     cursor.execute("SELECT spec_id, spec_name FROM specializations ORDER BY spec_name")
@@ -305,11 +372,19 @@ def doctors():
     doctor_list = cursor.fetchall()
     cursor.close()
     connection.close()
+
+    if day.isdigit() and int(day) < 7:
+        doctor_list = [
+            row for row in doctor_list
+            if not expand_days(row[3]) or int(day) in expand_days(row[3])
+        ]
     return render_template(
         "doctors.html",
         doctors=doctor_list,
         specializations=specializations,
         selected_spec=spec_id,
+        days=list(enumerate(DAY_NAMES)),
+        selected_day=day,
     )
 
 
@@ -338,8 +413,9 @@ def book(doctor_id):
         except ValueError:
             flash("Please choose a valid date", "danger")
         else:
-            if appointment_date.date() < date.today():
-                flash("You cannot book a date in the past", "danger")
+            error = check_booking_date(appointment_date, doctor[3])
+            if error:
+                flash(error, "danger")
             else:
                 cursor.execute(
                     """SELECT COUNT(*) FROM appointments
@@ -534,6 +610,111 @@ def profile():
     cursor.close()
     connection.close()
     return render_template("profile.html", patient=patient)
+
+
+@app.route("/appointments/<int:appointment_id>/reschedule", methods=["GET", "POST"])
+@login_required
+def reschedule_appointment(appointment_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """SELECT a.appointment_id, a.doctor_id, d.full_name, d.available_days,
+                  a.appointment_date, a.status
+           FROM appointments a
+           JOIN doctors d ON d.doctor_id = a.doctor_id
+           WHERE a.appointment_id = :1 AND a.patient_id = :2""",
+        [appointment_id, session["patient_id"]],
+    )
+    appointment = cursor.fetchone()
+    if appointment is None or appointment[5] not in ("PENDING", "APPROVED"):
+        cursor.close()
+        connection.close()
+        flash("Only pending or approved appointments can be rescheduled", "warning")
+        return redirect(url_for("appointments"))
+
+    cursor.execute("SELECT COUNT(*) FROM feedback WHERE appointment_id = :1", [appointment_id])
+    if cursor.fetchone()[0] > 0:
+        cursor.close()
+        connection.close()
+        flash("This appointment already has feedback, so it cannot be rescheduled", "warning")
+        return redirect(url_for("appointments"))
+
+    if request.method == "POST":
+        try:
+            new_date = datetime.strptime(request.form["appointment_date"], "%Y-%m-%d")
+        except ValueError:
+            flash("Please choose a valid date", "danger")
+        else:
+            error = check_booking_date(new_date, appointment[3])
+            if error:
+                flash(error, "danger")
+            else:
+                cursor.execute(
+                    """SELECT COUNT(*) FROM appointments
+                       WHERE patient_id = :1 AND doctor_id = :2 AND appointment_date = :3
+                       AND status IN ('PENDING', 'APPROVED') AND appointment_id <> :4""",
+                    [session["patient_id"], appointment[1], new_date, appointment_id],
+                )
+                if cursor.fetchone()[0] > 0:
+                    flash("You already have an appointment with this doctor on that date", "warning")
+                else:
+                    if appointment[5] == "APPROVED":
+                        cursor.execute(
+                            """UPDATE appointments SET appointment_date = :1, status = 'PENDING'
+                               WHERE appointment_id = :2 AND patient_id = :3""",
+                            [new_date, appointment_id, session["patient_id"]],
+                        )
+                    else:
+                        cursor.execute(
+                            """UPDATE appointments SET appointment_date = :1
+                               WHERE appointment_id = :2 AND patient_id = :3""",
+                            [new_date, appointment_id, session["patient_id"]],
+                        )
+                    connection.commit()
+                    cursor.close()
+                    connection.close()
+                    flash("Appointment rescheduled. It needs approval again.", "success")
+                    return redirect(url_for("appointments"))
+
+    cursor.close()
+    connection.close()
+    return render_template(
+        "reschedule_form.html", appointment=appointment, today=date.today().isoformat()
+    )
+
+
+@app.route("/change-password", methods=["GET", "POST"])
+@login_required
+def change_password():
+    if request.method == "POST":
+        current = request.form["current_password"]
+        new = request.form["new_password"]
+        confirm = request.form["confirm_password"]
+        connection = get_connection()
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT password_hash FROM patients WHERE patient_id = :1", [session["patient_id"]]
+        )
+        row = cursor.fetchone()
+        if not row or not check_password_hash(row[0], current):
+            flash("Current password is wrong", "danger")
+        elif len(new) < 6:
+            flash("New password must be at least 6 characters", "danger")
+        elif new != confirm:
+            flash("New password and confirmation do not match", "danger")
+        else:
+            cursor.execute(
+                "UPDATE patients SET password_hash = :1 WHERE patient_id = :2",
+                [generate_password_hash(new), session["patient_id"]],
+            )
+            connection.commit()
+            cursor.close()
+            connection.close()
+            flash("Password changed successfully", "success")
+            return redirect(url_for("profile"))
+        cursor.close()
+        connection.close()
+    return render_template("change_password.html")
 
 
 # ---------------------------------------------------------------------------
@@ -1082,6 +1263,153 @@ def admin_delete_symptom(symptom_id):
     cursor.close()
     connection.close()
     return redirect(url_for("admin_symptoms"))
+
+
+@app.route("/admin/users/<int:patient_id>/edit", methods=["GET", "POST"])
+@admin_required
+def admin_edit_user(patient_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    if request.method == "POST":
+        full_name = request.form["full_name"].strip()
+        phone = request.form["phone"].strip() or None
+        gender = request.form["gender"] or None
+        if gender not in (None, "Male", "Female", "Other"):
+            gender = None
+        dob_text = request.form["date_of_birth"]
+        date_of_birth = None
+        valid = True
+        if not full_name:
+            flash("Name cannot be empty", "danger")
+            valid = False
+        if dob_text:
+            try:
+                date_of_birth = datetime.strptime(dob_text, "%Y-%m-%d")
+                if date_of_birth.date() > date.today():
+                    flash("Date of birth cannot be in the future", "danger")
+                    valid = False
+            except ValueError:
+                flash("Please enter a valid date of birth", "danger")
+                valid = False
+        if valid:
+            cursor.execute(
+                """UPDATE patients SET full_name = :1, phone = :2, gender = :3, date_of_birth = :4
+                   WHERE patient_id = :5""",
+                [full_name, phone, gender, date_of_birth, patient_id],
+            )
+            connection.commit()
+            cursor.close()
+            connection.close()
+            flash("Patient updated", "success")
+            return redirect(url_for("admin_users"))
+
+    cursor.execute(
+        "SELECT full_name, email, phone, gender, date_of_birth FROM patients WHERE patient_id = :1",
+        [patient_id],
+    )
+    patient = cursor.fetchone()
+    cursor.close()
+    connection.close()
+    if patient is None:
+        flash("Patient not found", "danger")
+        return redirect(url_for("admin_users"))
+    return render_template("admin_user_form.html", patient=patient, patient_id=patient_id)
+
+
+@app.route("/admin/users/<int:patient_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_user(patient_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("DELETE FROM feedback WHERE patient_id = :1", [patient_id])
+        cursor.execute("DELETE FROM appointments WHERE patient_id = :1", [patient_id])
+        cursor.execute("DELETE FROM predictions WHERE patient_id = :1", [patient_id])
+        cursor.execute("DELETE FROM patients WHERE patient_id = :1", [patient_id])
+        connection.commit()
+        flash("Patient and all of the patient's records were deleted", "info")
+    except DBIntegrityError:
+        connection.rollback()
+        flash("This patient could not be deleted", "danger")
+    cursor.close()
+    connection.close()
+    return redirect(url_for("admin_users"))
+
+
+@app.route("/admin/specializations", methods=["GET", "POST"])
+@admin_required
+def admin_specializations():
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    if request.method == "POST":
+        name = request.form["spec_name"].strip()
+        if not name or len(name) > 80:
+            flash("Specialization name is required (max 80 characters)", "danger")
+        else:
+            try:
+                cursor.execute("INSERT INTO specializations (spec_name) VALUES (:1)", [name])
+                connection.commit()
+                flash("Specialization added", "success")
+            except DBIntegrityError:
+                connection.rollback()
+                flash("This specialization already exists", "danger")
+        cursor.close()
+        connection.close()
+        return redirect(url_for("admin_specializations"))
+
+    cursor.execute(
+        """SELECT s.spec_id, s.spec_name,
+                  (SELECT COUNT(*) FROM doctors d WHERE d.spec_id = s.spec_id),
+                  (SELECT COUNT(*) FROM diseases x WHERE x.spec_id = s.spec_id)
+           FROM specializations s
+           ORDER BY s.spec_name"""
+    )
+    spec_list = cursor.fetchall()
+    cursor.close()
+    connection.close()
+    return render_template("admin_specializations.html", specializations=spec_list)
+
+
+@app.route("/admin/specializations/<int:spec_id>/edit", methods=["POST"])
+@admin_required
+def admin_edit_specialization(spec_id):
+    name = request.form["spec_name"].strip()
+    if not name or len(name) > 80:
+        flash("Specialization name is required (max 80 characters)", "danger")
+        return redirect(url_for("admin_specializations"))
+    connection = get_connection()
+    cursor = connection.cursor()
+    try:
+        cursor.execute(
+            "UPDATE specializations SET spec_name = :1 WHERE spec_id = :2", [name, spec_id]
+        )
+        connection.commit()
+        flash("Specialization updated", "success")
+    except DBIntegrityError:
+        connection.rollback()
+        flash("This specialization already exists", "danger")
+    cursor.close()
+    connection.close()
+    return redirect(url_for("admin_specializations"))
+
+
+@app.route("/admin/specializations/<int:spec_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_specialization(spec_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("DELETE FROM specializations WHERE spec_id = :1", [spec_id])
+        connection.commit()
+        flash("Specialization deleted", "info")
+    except DBIntegrityError:
+        connection.rollback()
+        flash("This specialization is used by doctors or diseases, so it cannot be deleted", "danger")
+    cursor.close()
+    connection.close()
+    return redirect(url_for("admin_specializations"))
 
 
 if __name__ == "__main__":

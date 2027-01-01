@@ -25,13 +25,20 @@
                     {% endif %}
                 </td>
                 <td>
-                    <form method="POST" action="{{ url_for('admin_toggle_user', patient_id=p[0]) }}">
-                        {% if p[4] == 'ACTIVE' %}
-                        <button type="submit" class="btn btn-sm btn-outline-danger">Block</button>
-                        {% else %}
-                        <button type="submit" class="btn btn-sm btn-outline-success">Unblock</button>
-                        {% endif %}
-                    </form>
+                    <div class="d-flex gap-2">
+                        <a href="{{ url_for('admin_edit_user', patient_id=p[0]) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                        <form method="POST" action="{{ url_for('admin_toggle_user', patient_id=p[0]) }}">
+                            {% if p[4] == 'ACTIVE' %}
+                            <button type="submit" class="btn btn-sm btn-outline-warning">Block</button>
+                            {% else %}
+                            <button type="submit" class="btn btn-sm btn-outline-success">Unblock</button>
+                            {% endif %}
+                        </form>
+                        <form method="POST" action="{{ url_for('admin_delete_user', patient_id=p[0]) }}"
+                              onsubmit="return confirm('Delete this patient and all of the patient\'s appointments, predictions and feedback?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                        </form>
+                    </div>
                 </td>
             </tr>
             {% endfor %}

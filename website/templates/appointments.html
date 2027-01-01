@@ -25,6 +25,9 @@
                 <td><span class="badge bg-{{ colors[a.status] }}">{{ a.status }}</span></td>
                 <td>
                     <div class="d-flex gap-2 align-items-center">
+                        {% if a.status in ['PENDING', 'APPROVED'] and not a.rating %}
+                        <a href="{{ url_for('reschedule_appointment', appointment_id=a.id) }}" class="btn btn-sm btn-outline-secondary">Reschedule</a>
+                        {% endif %}
                         {% if a.status in ['PENDING', 'APPROVED'] %}
                         <form method="POST" action="{{ url_for('cancel_appointment', appointment_id=a.id) }}">
                             <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
