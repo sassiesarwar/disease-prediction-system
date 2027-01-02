@@ -10,8 +10,8 @@ An AI-powered web application that predicts the most likely diseases from a pati
 2. Iqra (2312241)
 3. Noor Fatima (2312236)
 
-- **Live demo:** LIVE_LINK_HERE
-- **GitHub repository:** GITHUB_LINK_HERE
+- **Live demo:** https://sassiesarwar.pythonanywhere.com
+- **GitHub repository:** https://github.com/sassiesarwar/disease-prediction-system
 
 > Predictions are only for guidance and awareness. They do not replace a real doctor's diagnosis.
 
@@ -64,7 +64,7 @@ The schema user needs privileges to create tables, views, triggers and procedure
 
 Set `DB_TYPE=sqlite`, `SECRET_KEY`, `ADMIN_USERNAME` and `ADMIN_PASSWORD` as environment variables, then run `python website/app.py` (or `gunicorn --chdir website app:app`). The SQLite database is created automatically on the first start.
 
-## Live deployment (Render)
+## Live deployment (PythonAnywhere)
 
 - Build command: `pip install -r requirements.txt && python model/train_model.py`
 - Start command: `gunicorn --chdir website app:app`
