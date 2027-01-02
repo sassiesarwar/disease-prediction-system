@@ -1,10 +1,65 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="p-5 bg-white rounded shadow-sm text-center">
-    <h1 class="display-5">Smart Disease Prediction & Appointment System</h1>
-    <p class="lead">Select your symptoms, get the most likely diseases, and book the right doctor.</p>
-    <a href="{{ url_for('register') }}" class="btn btn-primary btn-lg">Get Started</a>
-    <a href="{{ url_for('login') }}" class="btn btn-outline-primary btn-lg">Login</a>
-    <p class="text-muted mt-4 mb-0"><small>Predictions are for guidance only and do not replace a real doctor's diagnosis.</small></p>
-</div>
+<section class="hero p-4 p-md-5 mb-5 shadow-sm">
+    <div class="row align-items-center">
+        <div class="col-md-6">
+            <span class="badge rounded-pill text-bg-primary mb-3"><i class="bi bi-stars"></i> AI powered</span>
+            <h1 class="display-5">Check your symptoms. <span class="text-accent">Find the right doctor.</span></h1>
+            <p class="lead text-secondary my-4">Select how you feel, get the most likely diseases with confidence scores, and book an appointment with the right specialist, all in one place.</p>
+            {% if session.get('patient_id') %}
+            <a href="{{ url_for('symptom_checker') }}" class="btn btn-primary btn-lg me-2"><i class="bi bi-activity"></i> Check Symptoms</a>
+            <a href="{{ url_for('dashboard') }}" class="btn btn-outline-primary btn-lg">My Dashboard</a>
+            {% else %}
+            <a href="{{ url_for('register') }}" class="btn btn-primary btn-lg me-2"><i class="bi bi-person-plus"></i> Get Started</a>
+            <a href="{{ url_for('login') }}" class="btn btn-outline-primary btn-lg">Login</a>
+            {% endif %}
+        </div>
+        <div class="col-md-6 text-center mt-4 mt-md-0">
+            <img src="{{ url_for('static', filename='img/hero.svg') }}" alt="Health illustration" class="img-fluid" style="max-height: 340px;">
+        </div>
+    </div>
+</section>
+
+<section class="mb-5">
+    <h2 class="text-center page-title mb-4">What you can do</h2>
+    <div class="row g-4">
+        <div class="col-md-6 col-lg-3">
+            <div class="card card-lift shadow-sm h-100 text-center p-3"><div class="card-body">
+                <span class="icon-circle mb-3"><i class="bi bi-activity"></i></span>
+                <h5>AI Symptom Checker</h5>
+                <p class="text-muted mb-0">A trained model predicts the top 3 likely diseases with confidence scores.</p>
+            </div></div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <div class="card card-lift shadow-sm h-100 text-center p-3"><div class="card-body">
+                <span class="icon-circle mb-3"><i class="bi bi-person-vcard"></i></span>
+                <h5>Find Specialists</h5>
+                <p class="text-muted mb-0">Browse doctors by specialization and available days, with patient ratings.</p>
+            </div></div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <div class="card card-lift shadow-sm h-100 text-center p-3"><div class="card-body">
+                <span class="icon-circle mb-3"><i class="bi bi-calendar-check"></i></span>
+                <h5>Easy Appointments</h5>
+                <p class="text-muted mb-0">Book, reschedule or cancel appointments online in a few clicks.</p>
+            </div></div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <div class="card card-lift shadow-sm h-100 text-center p-3"><div class="card-body">
+                <span class="icon-circle mb-3"><i class="bi bi-clock-history"></i></span>
+                <h5>History &amp; Feedback</h5>
+                <p class="text-muted mb-0">Keep track of past predictions and rate your doctor after a visit.</p>
+            </div></div>
+        </div>
+    </div>
+</section>
+
+<section class="mb-4">
+    <h2 class="text-center page-title mb-4">How it works</h2>
+    <div class="row g-4 text-center">
+        <div class="col-md-4"><span class="step-number mb-2">1</span><h5>Create an account</h5><p class="text-muted">Register for free and log in securely.</p></div>
+        <div class="col-md-4"><span class="step-number mb-2">2</span><h5>Select your symptoms</h5><p class="text-muted">Tick what you feel and get an instant AI prediction.</p></div>
+        <div class="col-md-4"><span class="step-number mb-2">3</span><h5>Book a doctor</h5><p class="text-muted">Pick the recommended specialist and choose a date.</p></div>
+    </div>
+</section>
 {% endblock %}

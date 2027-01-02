@@ -1,31 +1,35 @@
 {% extends "base.html" %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
-<h2 class="mb-4">Welcome, {{ session['name'] }}</h2>
+<h2 class="page-title mb-4">Welcome, {{ session['name'] }} <i class="bi bi-emoji-smile text-primary"></i></h2>
 <div class="row g-3 mb-4">
-    <div class="col-md-3">
-        <div class="card text-center shadow-sm h-100"><div class="card-body">
+    <div class="col-md-6 col-lg-3">
+        <div class="card card-lift shadow-sm text-center h-100"><div class="card-body p-4">
+            <span class="icon-circle mb-3"><i class="bi bi-activity"></i></span>
             <h5>Symptom Checker</h5>
             <p class="text-muted">Get AI-based disease predictions</p>
             <a href="{{ url_for('symptom_checker') }}" class="btn btn-primary">Open</a>
         </div></div>
     </div>
-    <div class="col-md-3">
-        <div class="card text-center shadow-sm h-100"><div class="card-body">
+    <div class="col-md-6 col-lg-3">
+        <div class="card card-lift shadow-sm text-center h-100"><div class="card-body p-4">
+            <span class="icon-circle mb-3"><i class="bi bi-person-vcard"></i></span>
             <h5>Find Doctors</h5>
             <p class="text-muted">Browse by specialization</p>
             <a href="{{ url_for('doctors') }}" class="btn btn-primary">Open</a>
         </div></div>
     </div>
-    <div class="col-md-3">
-        <div class="card text-center shadow-sm h-100"><div class="card-body">
+    <div class="col-md-6 col-lg-3">
+        <div class="card card-lift shadow-sm text-center h-100"><div class="card-body p-4">
+            <span class="icon-circle mb-3"><i class="bi bi-calendar-check"></i></span>
             <h5>My Appointments</h5>
             <p class="text-muted">Book, reschedule and cancel</p>
             <a href="{{ url_for('appointments') }}" class="btn btn-primary">Open</a>
         </div></div>
     </div>
-    <div class="col-md-3">
-        <div class="card text-center shadow-sm h-100"><div class="card-body">
+    <div class="col-md-6 col-lg-3">
+        <div class="card card-lift shadow-sm text-center h-100"><div class="card-body p-4">
+            <span class="icon-circle mb-3"><i class="bi bi-clock-history"></i></span>
             <h5>History</h5>
             <p class="text-muted">Past predictions</p>
             <a href="{{ url_for('history') }}" class="btn btn-primary">Open</a>
@@ -37,7 +41,7 @@
 <div class="row g-3">
     <div class="col-md-6">
         <div class="card shadow-sm h-100"><div class="card-body">
-            <h5>Recent Appointments</h5>
+            <h5><i class="bi bi-calendar-event text-primary"></i> Recent Appointments</h5>
             {% if recent_appointments %}
             <table class="table mb-0">
                 <thead><tr><th>Doctor</th><th>Date</th><th>Status</th></tr></thead>
@@ -58,7 +62,7 @@
     </div>
     <div class="col-md-6">
         <div class="card shadow-sm h-100"><div class="card-body">
-            <h5>Recent Predictions</h5>
+            <h5><i class="bi bi-graph-up text-primary"></i> Recent Predictions</h5>
             {% if recent_predictions %}
             <table class="table mb-0">
                 <thead><tr><th>Date</th><th>Disease</th><th>Confidence</th></tr></thead>

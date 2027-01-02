@@ -766,9 +766,15 @@ def admin_dashboard():
            FETCH FIRST 5 ROWS ONLY"""
     )
     top_diseases = cursor.fetchall()
+    cursor.execute(
+        "SELECT status, COUNT(*) FROM appointments GROUP BY status ORDER BY COUNT(*) DESC"
+    )
+    by_status = cursor.fetchall()
     cursor.close()
     connection.close()
-    return render_template("admin_dashboard.html", counts=counts, top_diseases=top_diseases)
+    return render_template(
+        "admin_dashboard.html", counts=counts, top_diseases=top_diseases, by_status=by_status
+    )
 
 
 @app.route("/admin/users")

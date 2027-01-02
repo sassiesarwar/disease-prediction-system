@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Find Doctors{% endblock %}
 {% block content %}
-<h2 class="mb-3">Find Doctors</h2>
+<h2 class="page-title mb-3"><i class="bi bi-person-vcard text-primary"></i> Find Doctors</h2>
 
 <form method="GET" action="{{ url_for('doctors') }}" class="row g-2 mb-4">
     <div class="col-md-4">
@@ -21,36 +21,30 @@
         </select>
     </div>
     <div class="col-auto">
-        <button type="submit" class="btn btn-primary">Filter</button>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-funnel"></i> Filter</button>
     </div>
 </form>
 
 {% if doctors %}
-<div class="table-responsive">
-    <table class="table table-bordered bg-white align-middle">
-        <thead class="table-primary">
-            <tr>
-                <th>Doctor</th>
-                <th>Specialization</th>
-                <th>Available Days</th>
-                <th>Fee</th>
-                <th>Rating</th>
-                <th></th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for d in doctors %}
-            <tr>
-                <td>{{ d[1] }}</td>
-                <td>{{ d[2] }}</td>
-                <td>{{ d[3] }}</td>
-                <td>{{ d[4] if d[4] is not none else '-' }}</td>
-                <td>{% if d[6] and d[6] > 0 %}{{ d[5] }} / 5 ({{ d[6] }}){% else %}-{% endif %}</td>
-                <td><a href="{{ url_for('book', doctor_id=d[0]) }}" class="btn btn-sm btn-primary">Book</a></td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+<div class="row g-3">
+    {% for d in doctors %}
+    <div class="col-md-6 col-lg-4">
+        <div class="card card-lift shadow-sm h-100"><div class="card-body">
+            <div class="d-flex align-items-center mb-3">
+                <span class="avatar me-3">{{ d[1].replace('Dr. ', '')[:1] }}</span>
+                <div>
+                    <h5 class="mb-0">{{ d[1] }}</h5>
+                    <span class="badge text-bg-info">{{ d[2] }}</span>
+                </div>
+            </div>
+            <p class="mb-1"><i class="bi bi-calendar3 text-primary"></i> {{ d[3] or 'Not specified' }}</p>
+            <p class="mb-1"><i class="bi bi-cash-coin text-primary"></i> Fee: {{ d[4] if d[4] is not none else '-' }}</p>
+            <p class="mb-3"><i class="bi bi-star-fill text-warning"></i>
+                {% if d[6] and d[6] > 0 %}{{ d[5] }} / 5 ({{ d[6] }} reviews){% else %}No reviews yet{% endif %}</p>
+            <a href="{{ url_for('book', doctor_id=d[0]) }}" class="btn btn-primary w-100"><i class="bi bi-calendar-plus"></i> Book Appointment</a>
+        </div></div>
+    </div>
+    {% endfor %}
 </div>
 {% else %}
 <div class="alert alert-info">No doctors found for this filter.</div>

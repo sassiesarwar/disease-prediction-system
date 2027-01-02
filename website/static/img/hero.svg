@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 400" role="img" aria-label="Health illustration">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b5ed7"/><stop offset="1" stop-color="#0aa2c0"/>
+    </linearGradient>
+    <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e7f1ff"/>
+    </linearGradient>
+  </defs>
+  <circle cx="240" cy="190" r="175" fill="#e7f1ff"/>
+  <circle cx="240" cy="190" r="132" fill="url(#g1)"/>
+  <rect x="222" y="128" width="36" height="124" rx="9" fill="#fff"/>
+  <rect x="178" y="172" width="124" height="36" rx="9" fill="#fff"/>
+  <polyline points="20,330 105,330 135,298 168,358 204,276 236,330 460,330" fill="none" stroke="#0aa2c0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="328" y="52" width="136" height="68" rx="16" fill="url(#g2)" stroke="#cfe2ff" stroke-width="2"/>
+  <circle cx="358" cy="86" r="15" fill="#0b5ed7"/>
+  <path d="M351 86l5 5 9-10" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="381" y="74" width="66" height="9" rx="4.5" fill="#0b5ed7" opacity=".55"/>
+  <rect x="381" y="92" width="44" height="9" rx="4.5" fill="#0aa2c0" opacity=".55"/>
+  <rect x="16" y="70" width="128" height="64" rx="16" fill="url(#g2)" stroke="#cfe2ff" stroke-width="2"/>
+  <path d="M44 100c0-9 13-13 18-4 5-9 18-5 18 4 0 11-18 22-18 22s-18-11-18-22z" fill="#dc3545"/>
+  <rect x="92" y="90" width="40" height="9" rx="4.5" fill="#0b5ed7" opacity=".55"/>
+  <rect x="92" y="108" width="28" height="9" rx="4.5" fill="#0aa2c0" opacity=".55"/>
+  <rect x="340" y="236" width="124" height="60" rx="16" fill="url(#g2)" stroke="#cfe2ff" stroke-width="2"/>
+  <rect x="356" y="252" width="92" height="9" rx="4.5" fill="#0b5ed7" opacity=".55"/>
+  <rect x="356" y="270" width="64" height="9" rx="4.5" fill="#198754" opacity=".65"/>
+</svg>

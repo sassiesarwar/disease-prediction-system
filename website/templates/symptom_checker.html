@@ -1,51 +1,43 @@
 {% extends "base.html" %}
 {% block title %}Symptom Checker{% endblock %}
 {% block content %}
-<h2 class="mb-3">Symptom Checker</h2>
+<h2 class="page-title mb-3"><i class="bi bi-activity text-primary"></i> Symptom Checker</h2>
 
 <div class="card shadow-sm mb-4">
-    <div class="card-body">
-        <p class="text-muted">Tick all the symptoms you have, then press Predict.</p>
+    <div class="card-body p-4">
+        <p class="text-muted">Tap all the symptoms you have, then press Predict.</p>
         <form method="POST" action="{{ url_for('symptom_checker') }}">
-            <div class="row">
+            <div class="d-flex flex-wrap gap-2">
                 {% for symptom in symptoms %}
-                <div class="col-6 col-md-4 col-lg-3 mb-2">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="symptoms"
-                               value="{{ symptom }}" id="s{{ loop.index }}"
-                               {% if symptom in selected %}checked{% endif %}>
-                        <label class="form-check-label" for="s{{ loop.index }}">{{ symptom }}</label>
-                    </div>
+                <div>
+                    <input class="btn-check" type="checkbox" name="symptoms" value="{{ symptom }}"
+                           id="s{{ loop.index }}" autocomplete="off" {% if symptom in selected %}checked{% endif %}>
+                    <label class="btn btn-outline-primary chip-label" for="s{{ loop.index }}">{{ symptom }}</label>
                 </div>
                 {% endfor %}
             </div>
-            <button type="submit" class="btn btn-primary mt-3">Predict</button>
+            <button type="submit" class="btn btn-primary btn-lg mt-4"><i class="bi bi-search-heart"></i> Predict</button>
         </form>
     </div>
 </div>
 
 {% if results %}
-<h4 class="mb-3">Predicted Diseases</h4>
+<h4 class="page-title mb-3">Predicted Diseases</h4>
 {% for r in results %}
-<div class="card shadow-sm mb-3">
-    <div class="card-body">
-        <div class="d-flex justify-content-between">
-            <h5 class="mb-1">{{ loop.index }}. {{ r.name }}</h5>
-            <span class="badge bg-primary fs-6">{{ r.confidence }}%</span>
-        </div>
-        <div class="progress mb-2" style="height: 8px;">
-            <div class="progress-bar" style="width: {{ r.confidence }}%"></div>
-        </div>
-        <p class="mb-1">{{ r.description }}</p>
-        <p class="mb-0"><strong>Recommended specialist:</strong> {{ r.specialist }}</p>
-        {% if r.spec_id %}
-<a href="{{ url_for('doctors', spec=r.spec_id) }}" class="btn btn-sm btn-outline-primary mt-2">Find {{ r.specialist }}</a>
-{% endif %}
+<div class="card shadow-sm mb-3"><div class="card-body">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="mb-0">{{ loop.index }}. {{ r.name }}</h5>
+        <span class="badge bg-primary fs-6">{{ r.confidence }}%</span>
     </div>
-</div>
+    <div class="progress mb-3"><div class="progress-bar" style="width: {{ r.confidence }}%"></div></div>
+    <p class="mb-2">{{ r.description }}</p>
+    <p class="mb-0"><i class="bi bi-person-vcard text-primary"></i> <strong>Recommended specialist:</strong> {{ r.specialist }}</p>
+    {% if r.spec_id %}
+    <a href="{{ url_for('doctors', spec=r.spec_id) }}" class="btn btn-sm btn-outline-primary mt-3"><i class="bi bi-search"></i> Find {{ r.specialist }}</a>
+    {% endif %}
+</div></div>
 {% endfor %}
-<div class="alert alert-warning">
-    This prediction is only for guidance and awareness. It does not replace a real doctor's diagnosis.
-</div>
+<div class="alert alert-warning"><i class="bi bi-exclamation-triangle"></i>
+    This prediction is only for guidance and awareness. It does not replace a real doctor's diagnosis.</div>
 {% endif %}
 {% endblock %}
